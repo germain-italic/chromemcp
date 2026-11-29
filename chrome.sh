@@ -59,6 +59,33 @@ _chrome_wslg_ready() {
     return 0
 }
 
+# Applique CHROME_KEYMAP puis la surveille : au réveil de veille, WSLg remet
+# Xwayland en disposition 'us'. Une seule surveillance (flock) ; elle s'arrête
+# quand plus aucun Chrome MCP ne tourne (deux contrôles vides consécutifs).
+_chrome_keymap_guard() {
+    [ -n "$CHROME_KEYMAP" ] && command -v setxkbmap >/dev/null 2>&1 || return 0
+    setxkbmap "$CHROME_KEYMAP" 2>/dev/null
+    command -v flock >/dev/null 2>&1 || return 0
+    local lock="${XDG_RUNTIME_DIR:-/tmp}/chromemcp-keymap.lock"
+    # Double fork : pas de message de job dans le shell interactif.
+    ( (
+        flock -n 9 || exit 0
+        local misses=0 layout
+        while [ "$misses" -lt 2 ]; do
+            sleep "${CHROME_KEYMAP_INTERVAL:-5}"
+            if pgrep -f -- "--user-data-dir=${CHROME_PROFILE_DIR}" >/dev/null; then
+                misses=0
+            else
+                misses=$((misses + 1))
+                continue
+            fi
+            layout=$(setxkbmap -query 2>/dev/null | awk '$1 == "layout:" { print $2 }')
+            [ -n "$layout" ] && [ "$layout" != "$CHROME_KEYMAP" ] \
+                && setxkbmap "$CHROME_KEYMAP" 2>/dev/null
+        done
+    ) 9>"$lock" </dev/null >/dev/null 2>&1 & )
+}
+
 # Chaque port utilise son propre profil Chrome.
 _chrome_data_dir() {
     if [ "$1" = "$CHROME_DEFAULT_PORT" ]; then echo "$CHROME_PROFILE_DIR"
@@ -749,8 +776,7 @@ _chrome_action() {
       done
     fi
 
-    [ -n "$CHROME_KEYMAP" ] && command -v setxkbmap >/dev/null 2>&1 \
-        && setxkbmap "$CHROME_KEYMAP" 2>/dev/null
+    _chrome_keymap_guard
     _chrome_wslg_ready || return 125
 
     # Interface sombre. Chrome lit l'apparence système via le portail

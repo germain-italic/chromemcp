@@ -161,7 +161,8 @@ Déclarez ces variables avant la ligne `source` dans `.bashrc` pour remplacer le
 | `CHROME_HOST_PROFILE_CONFIG` | `$HOME/.config/chromemcp/host-user-data-dir` | Fichier où le menu `c` enregistre le dossier Windows |
 | `CHROME_HOST_NODE` | détection automatique | Chemin du `node.exe` Windows si son emplacement est personnalisé |
 | `CHROME_HOST_MCP_LAUNCHER` | `$HOME/.local/bin/chrome-windows-mcp` | Lanceur MCP pour le Chrome Windows |
-| `CHROME_KEYMAP` | `fr` | Disposition clavier appliquée au lancement ; vide pour la désactiver |
+| `CHROME_KEYMAP` | `fr` | Disposition clavier appliquée au lancement, puis réappliquée si WSLg la réinitialise (sortie de veille) ; vide pour la désactiver |
+| `CHROME_KEYMAP_INTERVAL` | `5` | Intervalle en secondes du contrôle de la disposition clavier |
 | `CHROME_BIN` | `google-chrome` | Binaire Chrome |
 | `CLAUDE_CONFIG_DIR` | `$HOME/.claude` | Répertoire des configurations MCP générées |
 | `CHROME_DARK` | `1` | Active l’apparence sombre de l’interface Chrome |
