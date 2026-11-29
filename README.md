@@ -2,7 +2,7 @@
 
 Lance plusieurs instances Chrome isolées et connecte chacune à une session d’agent via [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp).
 
-Le script est conçu pour Bash sous Linux. La configuration décrite ici a été utilisée sous Debian avec WSL2 et WSLg ; elle peut aussi servir de base sur d’autres distributions.
+Le projet cible les distributions Linux basées sur Debian, notamment Debian et Ubuntu (y compris WSL2 avec WSLg). L’installation automatique des dépendances utilise `apt` et n’est pas prévue pour les autres familles de distributions.
 
 Exemple fictif. Les titres d’onglets sont visibles ; les PID, ports et noms sont inventés.
 
@@ -22,6 +22,7 @@ Que souhaitez-vous faire ?
   [n] Lancer une instance Chrome
   [k] Arrêter une instance existante
   [o] Ouvrir le projet sur GitHub (dans Chrome)
+  [i] Installer les dépendances
   [c] Configuration
   [r] Recharger le script local
   [g] Actualiser depuis Git
@@ -44,6 +45,7 @@ Signal d’arrêt envoyé à Chrome sur le port 9922 (PID 18703).
 Que souhaitez-vous faire ?
   [n] Lancer une instance Chrome
   [o] Ouvrir le projet sur GitHub (dans Chrome)
+  [i] Installer les dépendances
   [c] Configuration
   [r] Recharger le script local
   [g] Actualiser depuis Git
@@ -61,7 +63,8 @@ Le menu principal est illustré ci-dessous ; les informations d’instance sont 
 - `chrome` affiche les instances de débogage déjà lancées : port, PID, profil, état DevTools et titres d’onglets préfixés par leur nom d’hôte.
 - Sans port explicite, `chrome` garde le menu ouvert après chaque action. Choisissez `[q] Quitter` pour terminer la session interactive.
 - `[o]` ouvre le dépôt `germain-italic/chromemcp` dans l’instance Chrome du port par défaut, dans un nouvel onglet si elle est déjà lancée.
-- Sans port explicite, `chrome` propose `[c] Configuration`, `[r] Recharger le script local` pour recharger immédiatement la copie du dépôt sans réseau, et `[g] Actualiser depuis Git` pour faire un `git pull --ff-only` puis recharger `~/.bashrc`.
+- `[i]` vérifie les dépendances puis propose d’installer uniquement celles qui manquent : outils système, Google Chrome Stable et Node.js LTS. Cette option nécessite une distribution basée sur Debian et `sudo` (ou un shell root).
+- Sans port explicite, `chrome` propose `[i] Installer les dépendances`, `[c] Configuration`, `[r] Recharger le script local` pour recharger immédiatement la copie du dépôt sans réseau, et `[g] Actualiser depuis Git` pour faire un `git pull --ff-only` puis recharger `~/.bashrc`.
 - Chaque instance utilise un port DevTools et un profil Chrome distincts. Le port par défaut est `9222` ; les autres ports sont choisis dans la plage `9300–9999`. Chrome verrouille un dossier de profil : deux instances simultanées ne peuvent pas partager le même dossier.
 - L’option d’arrêt du menu affiche les ports et titres, puis demande le numéro de l’instance et une confirmation.
 - La taille au lancement se règle depuis `Configuration` → `[t]`. Full HD (`1920x1080`) est la valeur par défaut ; le réglage s’applique aux nouvelles fenêtres.
@@ -76,7 +79,9 @@ Le menu principal est illustré ci-dessous ; les informations d’instance sont 
 - Python 3 pour afficher les titres d’onglets. Sans Python, le reste du script fonctionne.
 - Node.js 20.19 ou une version LTS plus récente, avec `npx`, pour Chrome DevTools MCP. Vérifiez les [prérequis actuels du serveur](https://github.com/ChromeDevTools/chrome-devtools-mcp#requirements) avant installation.
 
-Sous Debian/WSL2, les outils système s’installent avec :
+Depuis le menu principal, choisissez `[i]` pour vérifier puis installer les dépendances manquantes. L’option prend en charge les distributions basées sur Debian, installe les outils système, Google Chrome Stable et Node.js LTS via NodeSource. Elle demande confirmation avant toute installation et utilise `sudo` si nécessaire.
+
+Installation manuelle des outils système :
 
 ```bash
 sudo apt update

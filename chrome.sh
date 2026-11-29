@@ -735,6 +735,115 @@ _chrome_config_menu() {
     done
 }
 
+_chrome_install_dependencies() {
+    local os_id os_like arch node_version node_major node_minor tmp_deb
+    local -a sudo_cmd=() missing_packages=()
+
+    if [ ! -r /etc/os-release ]; then
+        echo 'Impossible d’identifier la distribution : /etc/os-release est absent.' >&2
+        return 1
+    fi
+    . /etc/os-release
+    os_id="${ID:-}"
+    os_like="${ID_LIKE:-}"
+    case " $os_id $os_like " in
+        *debian*|*ubuntu*) ;;
+        *) echo 'L’installation automatique est disponible uniquement sur les distributions basées sur Debian.' >&2; return 1 ;;
+    esac
+    if ! command -v apt-get >/dev/null 2>&1 || ! command -v dpkg-query >/dev/null 2>&1; then
+        echo 'apt-get et dpkg-query sont nécessaires.' >&2
+        return 1
+    fi
+    if [ "$EUID" -ne 0 ]; then
+        if ! command -v sudo >/dev/null 2>&1; then
+            echo 'Lance cette option en root ou installe sudo.' >&2
+            return 1
+        fi
+        sudo_cmd=(sudo)
+    fi
+
+    local package
+    for package in curl ca-certificates gnupg iproute2 procps python3; do
+        if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed'; then
+            missing_packages+=("$package")
+        fi
+    done
+
+    local need_chrome=0 need_node=0
+    if ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
+        need_chrome=1
+    fi
+    node_version=$(node --version 2>/dev/null || true)
+    if [[ "$node_version" =~ ^v?([0-9]+)\.([0-9]+)\. ]]; then
+        node_major=${BASH_REMATCH[1]}
+        node_minor=${BASH_REMATCH[2]}
+        if ! { ((node_major >= 22)) || { ((node_major == 20)) && ((node_minor >= 19)); }; } \
+           || ! command -v npx >/dev/null 2>&1; then
+            need_node=1
+        fi
+    else
+        need_node=1
+    fi
+
+    if [ "${#missing_packages[@]}" -eq 0 ] && [ "$need_chrome" -eq 0 ] && [ "$need_node" -eq 0 ]; then
+        echo 'Toutes les dépendances sont déjà installées.'
+        return 0
+    fi
+
+    echo 'Dépendances système manquantes :'
+    if [ "${#missing_packages[@]}" -gt 0 ]; then
+        printf '  %s\n' "${missing_packages[@]}"
+    else
+        echo '  aucune'
+    fi
+    [ "$need_chrome" -eq 1 ] && echo '  Google Chrome Stable'
+    [ "$need_node" -eq 1 ] && echo '  Node.js LTS (22 ou plus récent) et npx'
+    printf 'Installer les dépendances manquantes avec apt ? [y/N] '
+    local answer
+    read -r answer </dev/tty || return 1
+    case "$answer" in y|Y|yes|YES) ;; *) echo 'Installation annulée.'; return 0 ;; esac
+
+    "${sudo_cmd[@]}" apt-get update || return 1
+    if [ "${#missing_packages[@]}" -gt 0 ]; then
+        "${sudo_cmd[@]}" apt-get install -y "${missing_packages[@]}" || return 1
+    fi
+
+    if [ "$need_chrome" -eq 1 ]; then
+        arch=$(dpkg --print-architecture)
+        case "$arch" in
+            amd64|arm64) ;;
+            *) echo "Google Chrome n’est pas pris en charge sur l’architecture $arch." >&2; return 1 ;;
+        esac
+        tmp_deb=$(mktemp --suffix=.deb) || return 1
+        if ! curl -fsSL "https://dl.google.com/linux/direct/google-chrome-stable_current_${arch}.deb" -o "$tmp_deb"; then
+            rm -f "$tmp_deb"
+            echo 'Téléchargement de Google Chrome impossible.' >&2
+            return 1
+        fi
+        "${sudo_cmd[@]}" apt-get install -y "$tmp_deb"
+        local install_status=$?
+        rm -f "$tmp_deb"
+        [ "$install_status" -eq 0 ] || return "$install_status"
+    fi
+
+    if [ "$need_node" -eq 1 ]; then
+        local setup_script
+        setup_script=$(mktemp) || return 1
+        if ! curl -fsSL https://deb.nodesource.com/setup_22.x -o "$setup_script"; then
+            rm -f "$setup_script"
+            echo 'Téléchargement du configurateur NodeSource impossible.' >&2
+            return 1
+        fi
+        "${sudo_cmd[@]}" bash "$setup_script"
+        local setup_status=$?
+        rm -f "$setup_script"
+        [ "$setup_status" -eq 0 ] || return "$setup_status"
+        "${sudo_cmd[@]}" apt-get install -y nodejs || return 1
+    fi
+
+    echo 'Installation terminée.'
+}
+
 _chrome_action() {
     _chrome_list_running
 
@@ -750,9 +859,9 @@ _chrome_action() {
     if [ "$explicit" -eq 0 ]; then
       while true; do
         if [ "${_CHROME_RUNNING_COUNT:-0}" -gt 0 ]; then
-            printf '\nQue souhaitez-vous faire ?\n  [n] Lancer une instance Chrome\n  [k] Arrêter une instance existante\n  [o] Ouvrir le projet sur GitHub (dans Chrome)\n  [c] Configuration\n  [r] Recharger le script local\n  [g] Actualiser depuis Git\n  [q] Quitter\nChoix [n/k/o/c/r/g/q] : '
+            printf '\nQue souhaitez-vous faire ?\n  [n] Lancer une instance Chrome\n  [k] Arrêter une instance existante\n  [o] Ouvrir le projet sur GitHub (dans Chrome)\n  [i] Installer les dépendances\n  [c] Configuration\n  [r] Recharger le script local\n  [g] Actualiser depuis Git\n  [q] Quitter\nChoix [n/k/o/i/c/r/g/q] : '
         else
-            printf '\nQue souhaitez-vous faire ?\n  [n] Lancer une instance Chrome\n  [o] Ouvrir le projet sur GitHub (dans Chrome)\n  [c] Configuration\n  [r] Recharger le script local\n  [g] Actualiser depuis Git\n  [q] Quitter\nChoix [n/o/c/r/g/q] : '
+            printf '\nQue souhaitez-vous faire ?\n  [n] Lancer une instance Chrome\n  [o] Ouvrir le projet sur GitHub (dans Chrome)\n  [i] Installer les dépendances\n  [c] Configuration\n  [r] Recharger le script local\n  [g] Actualiser depuis Git\n  [q] Quitter\nChoix [n/o/i/c/r/g/q] : '
         fi
         if ! read -r action </dev/tty; then
             echo
@@ -763,6 +872,7 @@ _chrome_action() {
             n|N) launch_confirmed=1 ;;
             k|K) _chrome_stop_instance; _chrome_list_running ;;
             o|O) set -- "$project_url"; explicit=1; launch_confirmed=1 ;;
+            i|I) _chrome_install_dependencies; _chrome_list_running ;;
             c|C) _chrome_config_menu; _chrome_list_running ;;
             r|R)
                 _chrome_reload || return $?
