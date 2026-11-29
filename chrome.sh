@@ -743,9 +743,9 @@ _chrome_install_dependencies() {
         echo 'Impossible d’identifier la distribution : /etc/os-release est absent.' >&2
         return 1
     fi
-    . /etc/os-release
-    os_id="${ID:-}"
-    os_like="${ID_LIKE:-}"
+    # Sous-shell : ne pas écraser NAME, VERSION, ID… du shell interactif.
+    os_id=$(. /etc/os-release && echo "${ID:-}")
+    os_like=$(. /etc/os-release && echo "${ID_LIKE:-}")
     case " $os_id $os_like " in
         *debian*|*ubuntu*) ;;
         *) echo 'L’installation automatique est disponible uniquement sur les distributions basées sur Debian.' >&2; return 1 ;;
