@@ -66,6 +66,7 @@ Le menu principal est illustré ci-dessous ; les informations d’instance sont 
 - `[i]` vérifie les dépendances puis propose d’installer uniquement celles qui manquent : outils système, Google Chrome Stable et Node.js LTS. Cette option nécessite une distribution basée sur Debian et `sudo` (ou un shell root).
 - Sans port explicite, `chrome` propose `[i] Installer les dépendances`, `[c] Configuration`, `[r] Recharger le script local` pour recharger immédiatement la copie du dépôt sans réseau, et `[g] Actualiser depuis Git` pour faire un `git pull --ff-only` puis recharger `~/.bashrc`.
 - Chaque instance utilise un port DevTools et un profil Chrome distincts. Le port par défaut est `9222` ; les autres ports sont choisis dans la plage `9300–9999`. Chrome verrouille un dossier de profil : deux instances simultanées ne peuvent pas partager le même dossier.
+- Chaque nouvelle instance charge [Window Resizer](https://chromewebstore.google.com/detail/kkelicaakdanhinjdeammmilcgefonfh). L’extension est épinglée par défaut dans la barre d’outils de chaque profil, qui conserve ensuite votre choix. Le premier lancement télécharge l’extension depuis le Chrome Web Store et la met en cache dans `${XDG_CACHE_HOME:-$HOME/.cache}/chromemcp`.
 - L’option d’arrêt du menu affiche les ports et titres, puis demande le numéro de l’instance et une confirmation.
 - La taille au lancement se règle depuis `Configuration` → `[t]`. Full HD (`1920x1080`) est la valeur par défaut ; le réglage s’applique aux nouvelles fenêtres.
 - La liste signale les dossiers de profil connus sans instance active ; elle ne les supprime pas.
@@ -76,7 +77,7 @@ Le menu principal est illustré ci-dessous ; les informations d’instance sont 
 - Bash 4.4 ou plus récent.
 - Google Chrome Stable.
 - `curl`, `iproute2` (`ss`) et `procps` (`pgrep`).
-- Python 3 pour afficher les titres d’onglets. Sans Python, le reste du script fonctionne.
+- Python 3 pour charger Window Resizer au lancement et afficher les titres d’onglets.
 - Node.js 20.19 ou une version LTS plus récente, avec `npx`, pour Chrome DevTools MCP. Vérifiez les [prérequis actuels du serveur](https://github.com/ChromeDevTools/chrome-devtools-mcp#requirements) avant installation.
 
 Depuis le menu principal, choisissez `[i]` pour vérifier puis installer les dépendances manquantes. L’option prend en charge les distributions basées sur Debian, installe les outils système, Google Chrome Stable et Node.js LTS via NodeSource. Elle demande confirmation avant toute installation et utilise `sudo` si nécessaire.

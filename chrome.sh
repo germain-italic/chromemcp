@@ -92,41 +92,6 @@ _chrome_data_dir() {
     else echo "${CHROME_PROFILE_DIR}-$1"; fi
 }
 
-# Chrome mémorise l'état maximisé dans Preferences. Mettre à jour ce seul
-# indicateur conserve les coordonnées enregistrées, dont l'écran.
-_chrome_set_profile_window_state() {
-    local preferences="$1/$CHROME_PROFILE_NAME/Preferences"
-    local maximized="$2"
-    [ -f "$preferences" ] && command -v python3 >/dev/null 2>&1 || return 0
-    python3 - "$preferences" "$maximized" <<'PY'
-import json, os, stat, sys, tempfile
-
-path = sys.argv[1]
-maximized = sys.argv[2] == "true"
-try:
-    with open(path, encoding="utf-8") as stream:
-        data = json.load(stream)
-    placement = data.get("browser", {}).get("window_placement")
-    if not isinstance(placement, dict) or placement.get("maximized") == maximized:
-        raise SystemExit(0)
-    placement["maximized"] = maximized
-    mode = stat.S_IMODE(os.stat(path).st_mode)
-    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(data, stream, ensure_ascii=False, separators=(",", ":"))
-            stream.write("\n")
-        os.chmod(temporary, mode)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-except (OSError, ValueError, TypeError) as error:
-    print(f"Impossible de restaurer la taille normale de Chrome : {error}", file=sys.stderr)
-    raise SystemExit(1)
-PY
-}
-
 _chrome_process_profile() {
     local pid="$1" arg profile="" next=0
     local -a argv=()
@@ -971,7 +936,6 @@ _chrome_action() {
     [ "$port" != "$CHROME_DEFAULT_PORT" ] && mcp_flag="--mcp-config $(_chrome_write_mcp_config "$port") --disallowedTools \"mcp__chrome-${CHROME_DEFAULT_PORT}__*\""
 
     mkdir -p "$data_dir" || { echo "Impossible de créer ${data_dir}" >&2; return 1; }
-    _chrome_set_profile_window_state "$data_dir" "$window_maximized" || return 1
 
     echo "════════════════════════════════════════════════════"
     echo "  Chrome debug sur le port : ${port}"
@@ -990,24 +954,27 @@ _chrome_action() {
     # Complète le réglage gsettings color-scheme=prefer-dark, que Chrome lit via
     # le portail xdg-desktop pour décider de l'apparence de sa fenêtre.
     # Seule l'UI est forcée : le rendu des pages reste à la main des sites.
-    GTK_THEME="$gtk_theme" \
-    nohup "$CHROME_BIN" \
-        --remote-debugging-port="${port}" \
-        --remote-debugging-address=127.0.0.1 \
-        --user-data-dir="${data_dir}" \
-        --profile-directory="${CHROME_PROFILE_NAME}" \
-        --no-first-run \
-        --no-default-browser-check \
-        --disable-sync \
-        --disable-extensions \
-        --disable-background-networking \
-        --disable-popup-blocking \
-        --new-window \
-        "${window_args[@]}" \
-        "${appearance_args[@]}" \
-        "$@" >"${data_dir}/chrome.stderr.log" 2>&1 &
-    local chrome_pid=$!
-    disown "$chrome_pid" 2>/dev/null || true
+    local chrome_pid
+    if ! IFS= read -r chrome_pid < <(
+        GTK_THEME="$gtk_theme" nohup setsid python3 "$CHROME_SCRIPT_DIR/launch-chrome.py" \
+            "${data_dir}/${CHROME_PROFILE_NAME}" "$window_maximized" "$CHROME_BIN" \
+            --remote-debugging-port="${port}" \
+            --remote-debugging-address=127.0.0.1 \
+            --user-data-dir="${data_dir}" \
+            --profile-directory="${CHROME_PROFILE_NAME}" \
+            --no-first-run \
+            --no-default-browser-check \
+            --disable-sync \
+            --disable-background-networking \
+            --disable-popup-blocking \
+            --new-window \
+            "${window_args[@]}" \
+            "${appearance_args[@]}" \
+            "$@" </dev/null 2>"${data_dir}/chrome.stderr.log"
+    ); then
+        echo "Chrome n'a pas démarré avec Window Resizer ; consulte ${data_dir}/chrome.stderr.log" >&2
+        return 1
+    fi
 
     local tries=0
     while [ "$tries" -lt 50 ]; do
